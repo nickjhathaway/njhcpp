@@ -298,83 +298,97 @@ inline uint32_t countLines(const bfs::path & filename) {
 	return ret;
 }
 
-/**@brief Check to see if a mtraix file has rowname
+/**@brief Get the number of delimited fields in the first line and in each line after it
+ *
+ * The first line is counted separately from the rest so that a header of column names, which
+ * holds one less field than the data rows when those rows also carry a row name, can be told
+ * apart from the data
  *
  * @param fnp the file to check
  * @param delim the delimiter of the file
  * @param maxCheck the max number of lines to check, to cut down on time to not check all the whole file
- * @return ture if file might have rownames
+ * @return the number of fields in the first line, and the number of fields in each line after it
+ */
+inline std::pair<uint32_t, std::vector<uint32_t>> getLineFieldCounts(
+		const bfs::path & fnp, const std::string & delim = "whitespace",
+		uint32_t maxCheck = 100) {
+	InputStream inFile(fnp);
+	std::string line = "";
+	uint32_t firstLineCount = 0;
+	std::vector<uint32_t> otherLineCounts;
+	uint32_t lineCount = 0;
+	while (njh::files::crossPlatGetline(inFile, line)) {
+		auto fieldCount = static_cast<uint32_t>(tokenizeString(line, delim).size());
+		if (0 == lineCount) {
+			firstLineCount = fieldCount;
+		} else {
+			otherLineCounts.push_back(fieldCount);
+		}
+		++lineCount;
+		if (lineCount > maxCheck) {
+			break;
+		}
+	}
+	return {firstLineCount, otherLineCounts};
+}
+
+/**@brief Check to see if a matrix file has row names
+ *
+ * A file is taken to have row names when its first line, holding the column names, has exactly
+ * one less field than the lines after it, the extra field on each of those being the row name
+ *
+ * @param fnp the file to check
+ * @param delim the delimiter of the file
+ * @param maxCheck the max number of lines to check, to cut down on time to not check all the whole file
+ * @return true if file might have rownames
+ * @throws std::runtime_error if the lines after the first don't all hold the same number of fields
  */
 inline bool hasPossibleRowNames(const bfs::path & fnp, const std::string & delim =
 		"whitespace", uint32_t maxCheck = 100) {
-	InputStream inFile(fnp);
-	auto firstLine = tokenizeString(njh::files::getFirstLine(fnp), delim);
-	std::vector<std::string> fistLine;
-	std::string line = "";
-	uint32_t lineCount = 0;
-
-	std::vector<uint32_t> columnLengths;
-	while(njh::files::crossPlatGetline(inFile, line)){
-		if(firstLine.empty()){
-			firstLine = tokenizeString(line, delim);
-		}else{
-			auto nextLine = tokenizeString(line, delim);
-			columnLengths.push_back(nextLine.size());
-		}
-		++lineCount;
-		if(lineCount> maxCheck){
-			break;
-		}
+	auto fieldCounts = getLineFieldCounts(fnp, delim, maxCheck);
+	uint32_t firstLineCount = fieldCounts.first;
+	const auto & otherLineCounts = fieldCounts.second;
+	if(otherLineCounts.empty()){
+		return false;
 	}
-	bool hasRowNames = false;
-	if(!columnLengths.empty()){
-		//check to see if all the lines are the same length
-		for(const auto & line : columnLengths){
-			if (line != columnLengths.front()) {
-				std::stringstream ss;
-				ss << __PRETTY_FUNCTION__ << ": error in " << fnp
+	//check to see if all the lines after the first are the same length
+	for(const auto & length : otherLineCounts){
+		if (length != otherLineCounts.front()) {
+			std::stringstream ss;
+			ss << __PRETTY_FUNCTION__ << ": error in " << fnp
 						<< " found different column lengths in input data in the first "
-						<< (columnLengths.size() < maxCheck ? columnLengths.size() : maxCheck) << " lines" << "\n";
-				std::map<uint32_t, uint32_t> counts;
-				for(const auto & length : columnLengths){
-					++counts[length];
-				}
-				for(const auto & count : counts){
-					ss << count.first << "\t" << count.second << "\n";
-				}
-				throw std::runtime_error { ss.str() };
+						<< (otherLineCounts.size() < maxCheck ? otherLineCounts.size() : maxCheck) << " lines" << "\n";
+			std::map<uint32_t, uint32_t> counts;
+			for(const auto & otherLength : otherLineCounts){
+				++counts[otherLength];
 			}
-		}
-		if(columnLengths.front() + 1 == firstLine.size()){
-			hasRowNames = true;
+			for(const auto & count : counts){
+				ss << count.first << "\t" << count.second << "\n";
+			}
+			throw std::runtime_error { ss.str() };
 		}
 	}
-	return hasRowNames;
+	return firstLineCount + 1 == otherLineCounts.front();
 }
 
+/**@brief Get the number of delimited columns that a data row of a matrix file holds
+ *
+ * Counted on the lines after the first so that a header of column names isn't mistaken for a
+ * data row. The count takes in the row name column for a file that has row names
+ *
+ * @param fnp the file to check
+ * @param delim the delimiter of the file
+ * @param maxCheck the max number of lines to check, to cut down on time to not check all the whole file
+ * @return the number of columns in a data row, or the number in the first line for a file of only one line
+ */
 inline uint32_t getExpectedNumCol(const bfs::path & fnp,
 		const std::string & delim = "whitespace",
 		uint32_t maxCheck = 100){
-	InputStream inFile(fnp);
-	auto firstLine = tokenizeString(njh::files::getFirstLine(fnp), delim);
-	std::vector<std::string> fistLine;
-	std::string line = "";
-	uint32_t lineCount = 0;
-
-	std::vector<uint32_t> columnLengths;
-	while(njh::files::crossPlatGetline(inFile, line)){
-		if(firstLine.empty()){
-			firstLine = tokenizeString(line, delim);
-		}else{
-			auto nextLine = tokenizeString(line, delim);
-			columnLengths.push_back(nextLine.size());
-		}
-		++lineCount;
-		if(lineCount> maxCheck){
-			break;
-		}
+	auto fieldCounts = getLineFieldCounts(fnp, delim, maxCheck);
+	if(fieldCounts.second.empty()){
+		return fieldCounts.first;
 	}
-	return columnLengths.front();
+	return fieldCounts.second.front();
 }
 
 
