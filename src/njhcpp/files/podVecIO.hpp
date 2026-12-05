@@ -20,7 +20,7 @@ namespace files {
  * @param d The vector to write
  */
 template<typename T>
-void writePODvectorGz(bfs::path fnp, const std::vector<T> d) {
+void writePODvectorGz(bfs::path fnp, const std::vector<T> & d) {
 
 	if (bfs::exists(fnp)) {
 		bfs::remove(fnp);
@@ -28,13 +28,27 @@ void writePODvectorGz(bfs::path fnp, const std::vector<T> d) {
 	njh::files::touch(fnp);
 	uint64_t numBytes = d.size() * sizeof(T);
 	//bfs::resize_file(fnp, numBytes);
-	auto gzFileOut = gzopen(njh::appendAsNeededRet(fnp.string(), ".gz").c_str(), "w");
-	/** @todo figure way to test if the file opened
-	if (!()) {
-		throw njh::err::Exception(njh::err::F() << "could not open file " << fnp);
-	}*/
-	gzwrite(gzFileOut, d.data(), numBytes);
-	gzclose(gzFileOut);
+	const auto outName = njh::appendAsNeededRet(fnp.string(), ".gz");
+	auto gzFileOut = gzopen(outName.c_str(), "w");
+	if (nullptr == gzFileOut) {
+		throw njh::err::Exception(njh::err::F() << __PRETTY_FUNCTION__ << ": error, could not open " << outName << " for writing");
+	}
+	//a failed write (e.g. a full disk) would otherwise leave a truncated file that reads back as fewer elements, so check every step;
+	//gzwrite takes an unsigned int length so the data is written in chunks
+	const char * data = reinterpret_cast<const char *>(d.data());
+	uint64_t written = 0;
+	const uint64_t maxChunk = 1024ULL * 1024ULL * 1024ULL;
+	while (written < numBytes) {
+		const auto chunk = static_cast<unsigned int>(std::min<uint64_t>(maxChunk, numBytes - written));
+		if (gzwrite(gzFileOut, data + written, chunk) != static_cast<int>(chunk)) {
+			gzclose(gzFileOut);
+			throw njh::err::Exception(njh::err::F() << __PRETTY_FUNCTION__ << ": error, failed writing " << outName);
+		}
+		written += chunk;
+	}
+	if (Z_OK != gzclose(gzFileOut)) {
+		throw njh::err::Exception(njh::err::F() << __PRETTY_FUNCTION__ << ": error, failed closing " << outName);
+	}
 
 	//std::cout << "wrote " << fnp << " (" << d.size() << " elements)" << std::endl;
 }
