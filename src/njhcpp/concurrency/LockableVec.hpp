@@ -60,8 +60,12 @@ public:
 		auto pos = indx_.fetch_add(1, std::memory_order_relaxed);
 		if (pos < vals_.size()) {
 			vals.emplace_back(vals_[pos]);
-			while (pos < vals_.size() && vals.size() < number) {
+			while (vals.size() < number) {
 				pos = indx_.fetch_add(1, std::memory_order_relaxed);
+				//the index just fetched can be past the end (the last value was already taken, by this or another thread), so check it before reading
+				if (pos >= vals_.size()) {
+					break;
+				}
 				vals.emplace_back(vals_[pos]);
 			}
 			return true;

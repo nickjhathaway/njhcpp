@@ -256,7 +256,10 @@ public:
 		}
 		std::time_t start_c = std::chrono::system_clock::to_time_t(
 					std::chrono::system_clock::now());
-		ret["start"] = njh::json::toJson(estd::to_string(std::put_time(std::localtime(&start_c), "%F_%T")));
+		//localtime_r rather than localtime, localtime returns a buffer shared by all threads
+		struct tm start_tm;
+		localtime_r(&start_c, &start_tm);
+		ret["start"] = njh::json::toJson(estd::to_string(std::put_time(&start_tm, "%F_%T")));
 		ret["totalTime"] = totalTime();
 		return ret;
 	}

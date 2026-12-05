@@ -24,12 +24,14 @@ namespace njh{
  */
 inline std::string getCurrentDate() {
   time_t t = time(0);  // get time now
-  struct tm* now = localtime(&t);
+  //localtime_r rather than localtime, localtime returns a buffer shared by all threads
+  struct tm now;
+  localtime_r(&t, &now);
   std::stringstream timeStream;
-  timeStream << (now->tm_year + 1900) << '-' << leftPadNumStr((now->tm_mon + 1))
-             << '-' << leftPadNumStr(now->tm_mday) << '_'
-             << leftPadNumStr(now->tm_hour) << '.'
-             << leftPadNumStr(now->tm_min);
+  timeStream << (now.tm_year + 1900) << '-' << leftPadNumStr((now.tm_mon + 1))
+             << '-' << leftPadNumStr(now.tm_mday) << '_'
+             << leftPadNumStr(now.tm_hour) << '.'
+             << leftPadNumStr(now.tm_min);
   return timeStream.str();
 }
 
@@ -41,8 +43,11 @@ inline std::string getCurrentDate() {
 inline std::string getCurrentDateFull() {
 	std::time_t now_c = std::chrono::system_clock::to_time_t(
 			std::chrono::system_clock::now());
+	//localtime_r rather than localtime, localtime returns a buffer shared by all threads
+	struct tm now;
+	localtime_r(&now_c, &now);
 	std::stringstream ss;
-	ss << std::put_time(std::localtime(&now_c), "%F_%T");
+	ss << std::put_time(&now, "%F_%T");
 	return ss.str();
 }
 
